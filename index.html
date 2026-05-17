@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomodoro Timer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f1a;
+    --card-bg: rgba(255,255,255,0.05);
+    --focus-color: #ff6b6b;
+    --break-color: #4ecdc4;
+    --text-primary: #f0f0f0;
+    --text-secondary: #888;
+    --btn-reset-bg: rgba(255,255,255,0.08);
+  }
+
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background: radial-gradient(ellipse at center, #1a1a2e, var(--bg));
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .container {
+    background: var(--card-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 24px;
+    padding: 48px;
+    width: 90%;
+    max-width: 420px;
+    text-align: center;
+  }
+
+  .session-badge {
+    display: inline-block;
+    padding: 6px 18px;
+    border-radius: 20px;
+    font-size: clamp(12px, 2vw, 13px);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 28px;
+    transition: background-color 0.4s, color 0.4s;
+  }
+  .session-badge.focus {
+    background: rgba(255,107,107,0.15);
+    color: var(--focus-color);
+  }
+  .session-badge.break {
+    background: rgba(78,205,196,0.15);
+    color: var(--break-color);
+  }
+
+  .timer-wrapper {
+    position: relative;
+    width: clamp(220px, 60vw, 280px);
+    height: clamp(220px, 60vw, 280px);
+    margin: 0 auto 32px;
+  }
+
+  .progress-ring {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    transform: rotate(-90deg);
+  }
+  .progress-ring .track {
+    fill: none;
+    stroke: rgba(255,255,255,0.06);
+    stroke-width: 8;
+  }
+  .progress-ring .progress {
+    fill: none;
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.35s linear, stroke 0.4s;
+  }
+  .progress-ring .progress.focus { stroke: var(--focus-color); }
+  .progress-ring .progress.break { stroke: var(--break-color); }
+
+  .timer-display {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(48px, 10vw, 64px);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    transition: color 0.4s;
+    user-select: none;
+  }
+  .timer-display.paused { opacity: 0.5; }
+
+  .controls {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: clamp(14px, 2.5vw, 15px);
+    font-weight: 600;
+    padding: 12px 28px;
+    border-radius: 12px;
+    border: none;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s, background-color 0.3s, opacity 0.3s;
+  }
+  button:hover { transform: translateY(-1px); }
+  button:active { transform: translateY(0); }
+
+  .btn-start-pause {
+    color: #fff;
+    min-width: 120px;
+  }
+  .btn-start-pause.focus { background: var(--focus-color); }
+  .btn-start-pause.focus:hover { box-shadow: 0 4px 20px rgba(255,107,107,0.35); }
+  .btn-start-pause.break { background: var(--break-color); }
+  .btn-start-pause.break:hover { box-shadow: 0 4px 20px rgba(78,205,196,0.35); }
+
+  .btn-reset {
+    background: var(--btn-reset-bg);
+    color: var(--text-secondary);
+    min-width: 90px;
+  }
+  .btn-reset:hover { background: rgba(255,255,255,0.14); color: var(--text-primary); }
+  .btn-reset:disabled { opacity: 0.35; cursor: default; transform: none; }
+
+  .session-count {
+    font-size: 13px;
+    color: var(--text-secondary);
+    transition: opacity 0.3s;
+  }
+
+  @keyframes badge-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+  .session-badge.pulse { animation: badge-pulse 0.4s ease; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="session-badge focus" id="session-badge">Focus</div>
+
+  <div class="timer-wrapper">
+    <svg class="progress-ring" viewBox="0 0 200 200">
+      <circle class="track" cx="100" cy="100" r="85"
+        stroke-dasharray="534.07" stroke-dashoffset="0"/>
+      <circle class="progress focus" id="progress-circle" cx="100" cy="100" r="85"
+        stroke-dasharray="534.07" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-display" id="timer-display">25:00</div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-start-pause focus" id="btn-start-pause">Start</button>
+    <button class="btn-reset" id="btn-reset" disabled>Reset</button>
+  </div>
+
+  <div class="session-count" id="session-count">Session 1</div>
+</div>
+
+<script>
+(function() {
+  const FOCUS_SECONDS = 25 * 60;
+  const BREAK_SECONDS = 5 * 60;
+  const SVG_CIRCUMFERENCE = 2 * Math.PI * 85; // ~534.07
+
+  const state = {
+    session: 'focus',
+    timeRemaining: FOCUS_SECONDS,
+    totalDuration: FOCUS_SECONDS,
+    running: false,
+    intervalId: null,
+    audioCtx: null,
+    notificationSent: false,
+    tickStartedAt: null,
+    remainingAtTickStart: FOCUS_SECONDS,
+    sessionCount: 1,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const badge = $('session-badge');
+  const progressCircle = $('progress-circle');
+  const timerDisplay = $('timer-display');
+  const btnStartPause = $('btn-start-pause');
+  const btnReset = $('btn-reset');
+  const sessionCountEl = $('session-count');
+
+  function formatTime(seconds) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function updateUI() {
+    timerDisplay.textContent = formatTime(state.timeRemaining);
+    const fraction = state.timeRemaining / state.totalDuration;
+    progressCircle.style.strokeDashoffset = SVG_CIRCUMFERENCE * (1 - fraction);
+
+    if (!state.running && state.timeRemaining === state.totalDuration) {
+      btnReset.disabled = true;
+    } else {
+      btnReset.disabled = false;
+    }
+  }
+
+  function applySessionTheme() {
+    const cls = state.session;
+    badge.textContent = state.session === 'focus' ? 'Focus' : 'Break';
+    badge.className = 'session-badge ' + cls + ' pulse';
+    setTimeout(() => badge.classList.remove('pulse'), 400);
+
+    progressCircle.className = 'progress ' + cls;
+    btnStartPause.className = 'btn-start-pause ' + cls;
+  }
+
+  function render() {
+    updateUI();
+    applySessionTheme();
+    sessionCountEl.textContent = 'Session ' + state.sessionCount;
+  }
+
+  function playBeep() {
+    try {
+      if (!state.audioCtx) {
+        state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      const ctx = state.audioCtx;
+      ctx.resume();
+
+      const now = ctx.currentTime;
+      for (let i = 0; i < 3; i++) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.3, now + i * 0.18);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + i * 0.18 + 0.12);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.18);
+        osc.stop(now + i * 0.18 + 0.12);
+      }
+    } catch (_) { /* audio not available, silent fail */ }
+  }
+
+  function sendNotification() {
+    if (state.notificationSent) return;
+    if (Notification.permission !== 'granted') return;
+
+    state.notificationSent = true;
+    const endedSession = state.session;
+    const title = "Time's up!";
+    const body = endedSession === 'focus'
+      ? "Focus session complete. Take a 5-minute break."
+      : "Break over. Time to focus!";
+    new Notification(title, { body, icon: endedSession === 'focus' ? '⏰' : '☕' });
+  }
+
+  function requestNotificationPermission() {
+    if (Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }
+
+  function switchSession() {
+    state.session = state.session === 'focus' ? 'break' : 'focus';
+    state.totalDuration = state.session === 'focus' ? FOCUS_SECONDS : BREAK_SECONDS;
+    state.timeRemaining = state.totalDuration;
+    state.remainingAtTickStart = state.totalDuration;
+    state.notificationSent = false;
+    if (state.session === 'focus') {
+      state.sessionCount++;
+    }
+  }
+
+  function handleSessionEnd() {
+    pause();
+    playBeep();
+    sendNotification();
+    switchSession();
+    render();
+  }
+
+  function tick() {
+    if (!state.running) return;
+    const elapsed = Math.floor((Date.now() - state.tickStartedAt) / 1000);
+    state.timeRemaining = Math.max(0, state.remainingAtTickStart - elapsed);
+    updateUI();
+
+    if (state.timeRemaining <= 0) {
+      handleSessionEnd();
+    }
+  }
+
+  function start() {
+    if (state.running) return;
+
+    requestNotificationPermission();
+
+    if (!state.audioCtx) {
+      try {
+        state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      } catch (_) {}
+    }
+    if (state.audioCtx && state.audioCtx.state === 'suspended') {
+      state.audioCtx.resume();
+    }
+
+    state.tickStartedAt = Date.now();
+    state.remainingAtTickStart = state.timeRemaining;
+    state.intervalId = setInterval(tick, 250);
+    state.running = true;
+
+    btnStartPause.textContent = 'Pause';
+    timerDisplay.classList.remove('paused');
+  }
+
+  function pause() {
+    if (!state.running) return;
+    clearInterval(state.intervalId);
+    state.intervalId = null;
+    state.running = false;
+
+    btnStartPause.textContent = 'Start';
+    timerDisplay.classList.add('paused');
+  }
+
+  function reset() {
+    pause();
+    state.timeRemaining = state.totalDuration;
+    state.remainingAtTickStart = state.totalDuration;
+    state.notificationSent = false;
+    render();
+  }
+
+  function handleVisibilityChange() {
+    if (document.visibilityState === 'visible' && state.running) {
+      const elapsed = Math.floor((Date.now() - state.tickStartedAt) / 1000);
+      state.timeRemaining = Math.max(0, state.remainingAtTickStart - elapsed);
+      updateUI();
+      if (state.timeRemaining <= 0) {
+        handleSessionEnd();
+      }
+    }
+  }
+
+  btnStartPause.addEventListener('click', () => {
+    if (state.running) {
+      pause();
+    } else {
+      start();
+    }
+  });
+
+  btnReset.addEventListener('click', reset);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+
+  render();
+})();
+</script>
+
+</body>
+</html>
